@@ -3,7 +3,7 @@
 #   image_updater [--config FILE] [--host NAME]        # the nightly timer
 #   image_updater --dry-run                            # check and scan; loads and restarts nothing
 #   image_updater install SERVICE                      # before copying SERVICE's quadlets
-#   sudo image_updater accept CONTAINER                # a person, after reading the findings
+#   sudo image_updater accept CONTAINER...             # a person, after reading the findings
 # --config defaults to $IMAGE_UPDATER_CONFIG, then /etc/image_updater/config.json; --host
 # picks the config's `hosts` entry, default the short hostname.
 
@@ -43,12 +43,13 @@ def parse_args(argv):
     nargs="?",
     choices=("install", "accept"),
     help="install SERVICE: load and gate its images; "
-    "accept CONTAINER: pass its current image past the gate",
+    "accept CONTAINER...: pass each one's current image past the gate",
   )
-  parser.add_argument("name", nargs="?", help="SERVICE or CONTAINER")
+  parser.add_argument("names", nargs="*", metavar="NAME", help="SERVICE, or CONTAINERs")
   args = parser.parse_args(argv)
-  if bool(args.command) != bool(args.name) or (args.command and args.dry_run):
-    parser.error("expected nothing, --dry-run, install SERVICE or accept CONTAINER")
+  wanted = {None: 0, "install": 1}.get(args.command, len(args.names) or 1)
+  if len(args.names) != wanted or (args.command and args.dry_run):
+    parser.error("expected nothing, --dry-run, install SERVICE or accept CONTAINER...")
   return args
 
 
@@ -78,9 +79,9 @@ def main(argv):
     ctx.tmp = Path(tempfile.mkdtemp())
     try:
       if ctx.mode == "install":
-        install_images(args.name)
+        install_images(args.names[0])
       elif ctx.mode == "accept":
-        accept(args.name)
+        accept(args.names)
       else:
         update_all()
     finally:

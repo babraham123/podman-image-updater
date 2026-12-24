@@ -73,7 +73,7 @@ AutoUpdate=local
 image_updater                      # the nightly run (image_updater.timer)
 image_updater --dry-run            # check and scan every image; loads and restarts nothing
 image_updater install SERVICE      # load and gate SERVICE's images, before copying its quadlets
-image_updater accept CONTAINER     # pass CONTAINER's current upstream digest or build inputs
+image_updater accept CONTAINER...  # pass each one's current upstream digest or build inputs
 ```
 
 All modes run as root. Options `--config FILE` (default `$IMAGE_UPDATER_CONFIG` or
@@ -85,7 +85,9 @@ Trivy DB refresh fails. Blocked or rolled-back images count as a clean run.
 `accept` rescans, prints findings, records the digest, and notifies; the next run loads it, for
 every container on that image. For a
 built image it builds, scans and records the build inputs, so the next build of the same inputs
-passes. Keep it off any remote dispatcher: only a person who has read the findings should run it.
+passes. Given several containers it takes them in turn, scanning an image they share once; a name
+it doesn't know stops it before any is accepted. Keep it off any remote dispatcher: only a person
+who has read the findings should run it.
 
 ## Config
 

@@ -606,9 +606,41 @@ class Accept(UpdaterTest):
     self.assertEqual(len(self.scans()), 1)
     self.assertEqual(self.state("web"), "sha256:new loaded\n")
 
+  def test_several_containers_are_accepted_in_one_call_and_a_shared_image_is_scanned_once(self):
+    self.config["images"] += [
+      {**NGINX, "container": "web2"},
+      {
+        "service": "db",
+        "container": "db",
+        "image": "localhost/library/postgres:18",
+        "upstream": "docker.io/library/postgres:18",
+      },
+    ]
+    self.upstream(NGINX["upstream"], "sha256:new")
+    self.upstream("docker.io/library/postgres:18", "sha256:pg")
+    self.fake_file("rc", "3")
+    self.fake_file("report.json", json.dumps(REPORT))
+    self.assertEqual(self.run_updater("accept", "web", "db", "web2"), 0, self.output)
+    self.assertEqual(len(self.scans()), 2)
+    self.assertEqual((self.var / "accepted" / "web").read_text(), "sha256:new\n")
+    self.assertEqual((self.var / "accepted" / "web2").read_text(), "sha256:new\n")
+    self.assertEqual((self.var / "accepted" / "db").read_text(), "sha256:pg\n")
+    self.assertEqual(self.posts(), [(3, "node1: web, web2 accepted"), (3, "node1: db accepted")])
+
   def test_unknown_container(self):
     self.assertEqual(self.run_updater("accept", "nope"), 1)
     self.assertIn("no image for container nope on node1", self.output)
+
+  def test_unknown_container_among_several_stops_before_any_is_accepted(self):
+    self.upstream(NGINX["upstream"], "sha256:new")
+    self.assertEqual(self.run_updater("accept", "web", "nope"), 1)
+    self.assertIn("no image for container nope on node1", self.output)
+    self.assertFalse((self.var / "accepted" / "web").exists())
+    self.assertEqual(self.scans(), [])
+
+  def test_install_takes_one_service(self):
+    self.assertEqual(self.run_updater("install", "web", "db"), 2)
+    self.assertIn("install SERVICE or accept CONTAINER...", self.output)
 
 
 class Config(UpdaterTest):

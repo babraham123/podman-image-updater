@@ -151,14 +151,25 @@ def install_images(service):
         die(f"{container}: {outcome}")
 
 
-def accept(container):
-  """Passes the current upstream digest, or build inputs, through the scan gate."""
-  entry = next((e for e in ctx.cfg["images"] if e["container"] == container), None)
-  if entry is None:
-    die(f"no image for container {container} on {ctx.host}")
+def accept(containers):
+  """Passes each container's current upstream digest, or build inputs, through the scan
+  gate. An image that several of them share is scanned once. Each image is recorded as its
+  scan ends, so a failure leaves the ones before it accepted."""
+  entries = {e["container"]: e for e in ctx.cfg["images"]}
+  unknown = [c for c in containers if c not in entries]
+  if unknown:
+    die(f"no image for container {' '.join(unknown)} on {ctx.host}")
   ctx.auth = registry_auth()
   if not trivy_refresh():
     die("Trivy DB refresh failed")
+  for group in by_image(entries[c] for c in dict.fromkeys(containers)):
+    accept_image(group)
+
+
+def accept_image(group):
+  """Scans the image GROUP's containers share and records it for each of them."""
+  entry = group[0]
+  container = entry["container"]
   report = ctx.tmp / f"{container}.json"
   if "upstream" in entry:
     key = upstream_digest(entry["upstream"])
@@ -180,7 +191,9 @@ def accept(container):
     findings(report)
   else:
     die(f"trivy failed (exit {rc})")
-  with (ctx.accepted / container).open("a") as f:
-    f.write(f"{key}\n")
-  log(f"{container}: accepted {key}; the next run loads it")
-  notify(3, f"{container} accepted", f"{key} was accepted past the scan gate.")
+  names = [e["container"] for e in group]
+  for name in names:
+    with (ctx.accepted / name).open("a") as f:
+      f.write(f"{key}\n")
+    log(f"{name}: accepted {key}; the next run loads it")
+  notify(3, f"{', '.join(names)} accepted", f"{key} was accepted past the scan gate.")
